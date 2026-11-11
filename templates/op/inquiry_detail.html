@@ -38,6 +38,7 @@
     <div class="content-card mb-3">
         <div class="p-3">
             <form method="post" action="/op/inquiries/{{ inquiry['id'] }}/answer">
+                {{ csrf_input }}
                 <label for="answer" class="form-label fw-bold">{% if inquiry['answer'] %}답변 수정{% else %}답변 작성{% endif %}</label>
                 <textarea id="answer" name="answer" class="form-control mb-3" rows="5" required>{{ inquiry['answer'] }}</textarea>
                 <div class="d-flex gap-2">
@@ -50,7 +51,7 @@
                 </div>
             </form>
             {% if inquiry['status'] == 'answered' %}
-            <form id="close-form" method="post" action="/op/inquiries/{{ inquiry['id'] }}/close" class="d-none"></form>
+            <form id="close-form" method="post" action="/op/inquiries/{{ inquiry['id'] }}/close" class="d-none">{{ csrf_input }}</form>
             {% endif %}
         </div>
     </div>

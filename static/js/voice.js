@@ -40,6 +40,7 @@
     let waiter = null;
     let flow = 0;
     let dict = null; // { el, btn, stack, queue }
+    let intentModel = null;
     const pageCmds = [];
     const freeCmds = [];
     // 메뉴명/버튼명 완전일치, 입력칸 값 입력이 모두 실패한 뒤에만 시도하는 후순위 명령임
@@ -891,6 +892,8 @@
         if (!await ensureMic()) return;
         if (dict) endDict();
         dict = { el, btn, stack: [], queue: [] };
+        // 분류 모델 미수신 시 규칙만으로 처리
+        if (!intentModel) fetch('/static/js/dict-intent.json?v=3').then(r => r.ok ? r.json() : null).then(m => { intentModel = m; }).catch(() => {});
         el.classList.add('dictating');
         btn.classList.add('dictating');
         btn.setAttribute('aria-pressed', 'true');
@@ -998,6 +1001,17 @@
         setField(dict.el, V.dropSentence(dict.el.value));
         dict.stack = [];
         await speak('마지막 문장을 지웠어요. 다시 말씀하세요');
+        resetDictTimer();
+    }
+
+    async function dictAsk(raw, label) {
+        clearTimeout(dict.timer);
+        const a = await ask(label === 'fix' ? '마지막 문장을 다시 쓸까요?' : '방금 말씀을 본문에 넣을까요?');
+        if (!dict) return;
+        const yes = a && V.yesno(a) === 'yes';
+        if (label === 'fix') return yes ? dictFix() : dictInsert(raw);
+        if (yes) return dictInsert(raw);
+        await speak('넣지 않았어요');
         resetDictTimer();
     }
 
@@ -1110,6 +1124,14 @@
             endDict(null, true);
             return heard(raw);
         }
+        // 본문 뒤에 이어 말한 명령 분리. 앞부분 입력 후 명령만 다시 처리
+        const parts = V.sentences(raw);
+        const tail = parts.length > 1 ? parts[parts.length - 1] : '';
+        const ti = tail && intentModel && V.intent(tail, intentModel);
+        if (tail && (V.dictCmd(tail) || V.replaceCmd(tail) || (ti && ['fix', 'cmd'].includes(ti.label) && ti.p >= 0.9))) {
+            dictInsert(raw.slice(0, raw.lastIndexOf(tail)));
+            return dictHeard(tail);
+        }
         const c = V.dictCmd(raw);
         if (c === 'undo') return dictUndo();
         if (c === 'sentence') return dictClearSentence();
@@ -1129,6 +1151,10 @@
         }
         const r = V.replaceCmd(raw);
         if (r) return dictReplace(r.from, r.to);
+        // 규칙에 없는 고치기 요청과 시스템에 하는 말 구분. 확신이 낮으면 확인 후 처리
+        const it = intentModel && V.intent(raw, intentModel);
+        if (it && it.label === 'fix' && it.p >= 0.9) return dictFix();
+        if (it && ['fix', 'meta'].includes(it.label) && it.p >= 0.6) return dictAsk(raw, it.label);
         if (V.cmdLike(raw)) {
             endDict(null, true);
             return start(() => run(raw));

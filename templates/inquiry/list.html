@@ -9,6 +9,7 @@
     </div>
     <div class="content-card p-3">
         <form method="post" action="/inquiries">
+            {{ csrf_input }}
             <div class="row g-3">
                 <div class="col-md-4">
                     <label for="category" class="form-label">분류</label>

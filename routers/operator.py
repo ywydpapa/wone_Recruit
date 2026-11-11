@@ -1,7 +1,6 @@
 from core.security import check_password, hash_password
 import json
 import secrets
-from urllib.parse import quote
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -14,9 +13,19 @@ from core.constants import (
 )
 from core.pagination import page_info, PER_PAGE
 from core.notifications import create_notification
+from core.matching import build_capability_profile
 
 router = APIRouter(prefix="/op")
 
+
+def _parse_json_list(val):
+    if not val or val == '[]':
+        return '-'
+    try:
+        items = json.loads(val)
+        return ', '.join(items) if items else '-'
+    except (json.JSONDecodeError, TypeError):
+        return val
 
 
 @router.get("/seekers", response_class=HTMLResponse)
@@ -61,6 +70,90 @@ async def op_seekers(
     )
 
 
+@router.get("/seekers/{user_id}", response_class=HTMLResponse)
+async def op_seeker_detail(request: Request, user_id: int):
+    user = require_role(request, "operator")
+    conn = get_sqlite()
+    try:
+        seeker = conn.execute(
+            "SELECT * FROM users WHERE id=? AND role='seeker'", (user_id,)
+        ).fetchone()
+        if not seeker:
+            raise HTTPException(status_code=404, detail="구직자를 찾을 수 없습니다.")
+        profile = conn.execute(
+            """SELECT sp.*, dt.name AS disability_name,
+                      r.sido AS region_sido, r.sigungu AS region_sigungu
+               FROM seeker_profiles sp
+               LEFT JOIN disability_types dt ON sp.disability_type_id = dt.id
+               LEFT JOIN regions r ON sp.region_id = r.id
+               WHERE sp.user_id = ?""",
+            (user_id,),
+        ).fetchone()
+        certifications = conn.execute(
+            "SELECT * FROM seeker_certifications WHERE user_id=? ORDER BY id",
+            (user_id,),
+        ).fetchall()
+        recent_consultations = conn.execute(
+            "SELECT c.*, u.name AS operator_name "
+            "FROM consultations c JOIN users u ON c.operator_user_id = u.id "
+            "WHERE c.seeker_user_id=? ORDER BY c.created_at DESC LIMIT 3",
+            (user_id,),
+        ).fetchall()
+        consult_count = conn.execute(
+            "SELECT COUNT(*) FROM consultations WHERE seeker_user_id=?", (user_id,)
+        ).fetchone()[0]
+        managers = conn.execute(
+            "SELECT id, name FROM users WHERE role='manager' AND is_deleted=0 ORDER BY name"
+        ).fetchall()
+        current_assignment = conn.execute(
+            "SELECT ma.manager_user_id, u.name FROM manager_assignments ma "
+            "JOIN users u ON ma.manager_user_id = u.id WHERE ma.seeker_user_id=?",
+            (user_id,),
+        ).fetchone()
+        support_items = conn.execute(
+            """SELECT si.name, si.description, sc.name AS cat_name
+               FROM seeker_support_items ssi
+               JOIN support_items si ON ssi.support_item_id = si.id
+               JOIN support_categories sc ON si.category_id = sc.id
+               WHERE ssi.user_id = ?
+               ORDER BY sc.sort_order, si.sort_order""",
+            (user_id,),
+        ).fetchall()
+        cap_profile = build_capability_profile(conn, user_id) if profile and profile["consent_sensitive"] else {}
+        dup = conn.execute(
+            """SELECT 1 FROM access_log
+               WHERE viewer_id=? AND seeker_user_id=? AND purpose=?
+                 AND created_at > datetime('now', '-1 hour')""",
+            (user["id"], user_id, "operator_view"),
+        ).fetchone()
+        if not dup:
+            conn.execute(
+                "INSERT INTO access_log (viewer_id, seeker_user_id, purpose) VALUES (?,?,?)",
+                (user["id"], user_id, "operator_view"),
+            )
+            create_notification(conn, user_id, "운영자가 프로필을 열람했습니다.", "/profile/views")
+            conn.commit()
+    finally:
+        conn.close()
+    return templates.TemplateResponse(
+        request=request, name="op/seeker_detail.html", context={
+            "request": request, "page_title": f"구직자 상세 - {seeker['name']}",
+            "user_name": user["name"], "user_role": "operator",
+            "seeker": seeker,
+            "profile": profile,
+            "certifications": certifications,
+            "comm_pref": _parse_json_list(profile["communication_pref"]) if profile else '-',
+            "assistive_tech_display": _parse_json_list(profile["assistive_tech"]) if profile and profile["consent_sensitive"] else '-',
+            "accomm_needs": _parse_json_list(profile["accommodation_needs"]) if profile else '-',
+            "recent_consultations": recent_consultations,
+            "consult_count": consult_count,
+            "managers": managers,
+            "current_assignment": current_assignment,
+            "support_items": support_items,
+            "cap_non_default": {k: v for k, v in cap_profile.items() if v != "ok"},
+        }
+    )
+
 
 @router.post("/seekers/{seeker_id}/assign-manager")
 async def op_assign_manager(
@@ -71,7 +164,7 @@ async def op_assign_manager(
     require_role(request, "operator")
     conn = get_sqlite()
     try:
-        mgr = conn.execute("SELECT id FROM users WHERE id=? AND role='manager'", (manager_id,)).fetchone()
+        mgr = conn.execute("SELECT id FROM users WHERE id=? AND role='manager' AND is_deleted=0", (manager_id,)).fetchone()
         if not mgr:
             raise HTTPException(status_code=400, detail="유효하지 않은 매니저입니다.")
         conn.execute(
@@ -114,6 +207,7 @@ async def op_managers(request: Request, q: str = Query(None), page: int = Query(
             "user_name": user["name"], "user_role": "operator",
             "managers": managers,
             "q": q or "",
+            "pw_notice": request.session.pop("pw_notice", None),
             "pagination": pagination, "base_qs": "&".join(qs_parts),
         }
     )
@@ -165,7 +259,9 @@ async def op_create_manager(
         conn.commit()
     finally:
         conn.close()
-    return RedirectResponse(url=f"/op/managers?msg=created&new_user={quote(username)}&new_pw={quote(password)}", status_code=303)
+    # 브라우저 기록, 접근 로그 노출 방지 위해 URL 대신 세션에 1회성 보관
+    request.session["pw_notice"] = {"kind": "created", "name": username, "pw": password}
+    return RedirectResponse(url="/op/managers", status_code=303)
 
 
 @router.get("/managers/{manager_id}/assigned-count")
@@ -215,10 +311,12 @@ async def op_toggle_manager(request: Request, manager_id: int):
 
             if transfer_to:
                 new_mgr = conn.execute(
-                    "SELECT name FROM users WHERE id=? AND role='manager' AND is_deleted=0",
-                    (transfer_to,),
+                    "SELECT name FROM users WHERE id=? AND role='manager' AND is_deleted=0 AND id!=?",
+                    (transfer_to, manager_id),
                 ).fetchone()
-                new_mgr_name = new_mgr["name"] if new_mgr else ""
+                if not new_mgr:
+                    raise HTTPException(status_code=400, detail="유효하지 않은 이관 대상입니다.")
+                new_mgr_name = new_mgr["name"]
                 conn.execute(
                     "UPDATE manager_assignments SET manager_user_id=?, assigned_by=? WHERE manager_user_id=?",
                     (transfer_to, op_id, manager_id),
@@ -266,10 +364,8 @@ async def op_reset_manager_pw(request: Request, manager_id: int):
         conn.commit()
     finally:
         conn.close()
-    return RedirectResponse(
-        url=f"/op/managers?msg=pw_reset&temp_pw={quote(temp_pw)}&target_name={quote(mgr['name'])}",
-        status_code=303,
-    )
+    request.session["pw_notice"] = {"kind": "pw_reset", "name": mgr["name"], "pw": temp_pw}
+    return RedirectResponse(url="/op/managers", status_code=303)
 
 
 @router.get("/companies", response_class=HTMLResponse)

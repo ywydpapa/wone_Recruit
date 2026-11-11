@@ -155,3 +155,13 @@ def require_role(request, *roles):
     if user["role"] not in roles:
         raise HTTPException(status_code=403, detail="권한이 없습니다.")
     return user
+
+
+def check_assigned(conn, manager_id, seeker_id, view=False):
+    row = conn.execute(
+        "SELECT manager_user_id FROM manager_assignments WHERE seeker_user_id=?", (seeker_id,)
+    ).fetchone()
+    # 미배정 구직자는 담당 지정 전 열람만 허용
+    ok = row["manager_user_id"] == manager_id if row else view
+    if not ok:
+        raise HTTPException(status_code=404)

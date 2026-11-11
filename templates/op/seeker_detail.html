@@ -56,12 +56,13 @@
                     <div class="profile-card-body">
                         <div class="profile-field">
                             <span class="profile-field-label">장애 유형</span>
-                            <span class="profile-field-value">{{ profile['disability_name'] or '-' }}</span>
+                            <span class="profile-field-value">{% if profile['consent_sensitive'] %}{{ profile['disability_name'] or '-' }}{% else %}미동의{% endif %}</span>
                         </div>
                         <div class="profile-field">
                             <span class="profile-field-label">중증도</span>
                             <span class="profile-field-value">
-                                {% if profile['severity'] == '중증' %}
+                                {% if not profile['consent_sensitive'] %}미동의
+                                {% elif profile['severity'] == '중증' %}
                                 <span class="profile-tag profile-tag-purple">{{ profile['severity'] }}</span>
                                 {% elif profile['severity'] %}
                                 <span class="profile-tag profile-tag-blue">{{ profile['severity'] }}</span>
@@ -229,9 +230,6 @@
         <section class="home-section">
             <div class="home-section-head">
                 <h2 class="dash-section-title mb-0">상담 기록 <span class="badge bg-secondary ms-1">{{ consult_count }}</span></h2>
-                <a href="/op/consultations/new?seeker_id={{ seeker['id'] }}" class="btn btn-primary btn-sm">
-                    새 상담 기록
-                </a>
             </div>
             {% if recent_consultations %}
             <div class="mp-row-list">
@@ -247,9 +245,6 @@
             </div>
             {% endfor %}
             </div>
-            {% if consult_count >= 3 %}
-            <p class="mt-2 mb-0"><a href="/op/consultations?seeker_id={{ seeker['id'] }}">전체 {{ consult_count }}건 보기</a></p>
-            {% endif %}
             {% else %}
             <p class="home-empty">상담 기록이 없습니다.</p>
             {% endif %}
@@ -273,11 +268,7 @@
         <div class="content-card mt-3">
             <h5>매니저 배정</h5>
             {% if current_assignment %}
-            <p class="text-muted mb-2">현재 담당:
-                {% for m in managers %}
-                    {% if m['id'] == current_assignment['manager_user_id'] %}<strong>{{ m['name'] }}</strong>{% endif %}
-                {% endfor %}
-            </p>
+            <p class="text-muted mb-2">현재 담당: <strong>{{ current_assignment['name'] }}</strong></p>
             {% endif %}
             <form method="post" action="/op/seekers/{{ seeker['id'] }}/assign-manager" class="row g-2 align-items-end">
                 {{ csrf_input }}

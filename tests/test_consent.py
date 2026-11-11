@@ -25,12 +25,13 @@ def test_withdraw_sensitive_consent(client):
     conn = get_sqlite()
     uid = conn.execute("SELECT id FROM users WHERE username='seeker1'").fetchone()["id"]
     profile = conn.execute(
-        "SELECT consent_sensitive, disability_type_id, consent_withdrawn_at FROM seeker_profiles WHERE user_id=?",
+        "SELECT consent_sensitive, disability_type_id, assistive_tech, consent_withdrawn_at FROM seeker_profiles WHERE user_id=?",
         (uid,),
     ).fetchone()
     conn.close()
     assert profile["consent_sensitive"] == 0
     assert profile["disability_type_id"] is None
+    assert profile["assistive_tech"] == "[]"
     assert profile["consent_withdrawn_at"] is not None
 
 

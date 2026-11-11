@@ -244,6 +244,7 @@
                         {% endif %}
                     </span></li>
                     <li><hr class="dropdown-divider"></li>
+                    {% if user_role == 'seeker' %}
                     <li><a class="dropdown-item" href="/account/mypage"><i class="fas fa-user me-2"></i>마이페이지</a></li>
                     <li><a class="dropdown-item" href="/account/password"><i class="fas fa-key me-2"></i>비밀번호 변경</a></li>
                     <li><a class="dropdown-item" href="/account/accessibility"><i class="fas fa-universal-access me-2"></i>접근성 설정</a></li>
@@ -252,6 +253,18 @@
                     <li><a class="dropdown-item text-danger" href="/logout"><i class="fas fa-sign-out-alt me-2"></i>로그아웃</a></li>
                     <li><hr class="dropdown-divider"></li>
                     <li><a class="dropdown-item text-muted small" href="/account/withdraw"><i class="fas fa-user-times me-2"></i>회원탈퇴</a></li>
+                    {% else %}
+                    {% if user_role == 'company' %}
+                    <li><a class="dropdown-item" href="/company/profile"><i class="fas fa-building me-2"></i>기업 정보</a></li>
+                    <li><a class="dropdown-item" href="/account/mypage"><i class="fas fa-user-cog me-2"></i>계정 설정</a></li>
+                    {% else %}
+                    <li><a class="dropdown-item" href="/account/mypage"><i class="fas fa-user me-2"></i>내 정보</a></li>
+                    <li><a class="dropdown-item" href="/account/password"><i class="fas fa-key me-2"></i>비밀번호 변경</a></li>
+                    <li><a class="dropdown-item" href="/account/accessibility"><i class="fas fa-universal-access me-2"></i>접근성 설정</a></li>
+                    {% endif %}
+                    <li><hr class="dropdown-divider"></li>
+                    <li><a class="dropdown-item text-danger" href="/logout"><i class="fas fa-sign-out-alt me-2"></i>로그아웃</a></li>
+                    {% endif %}
                 </ul>
             </div>
         </div>
@@ -539,8 +552,8 @@ document.querySelectorAll('[data-delete-url]').forEach(function(el) {
 <script src="/static/js/a11y-widget.js?v=4"></script>
 <script src="/static/vendor/vad/ort.wasm.min.js?v=20261021"></script>
 <script src="/static/vendor/vad/bundle.min.js?v=20261021"></script>
-<script src="/static/js/voice-parse.js?v=20261021"></script>
-<script src="/static/js/voice.js?v=20261021"></script>
+<script src="/static/js/voice-parse.js?v=20261023"></script>
+<script src="/static/js/voice.js?v=20261023"></script>
 {% if user_role == 'seeker' %}
 <script src="/static/js/seeker-voice.js?v=6"></script>
 <script src="/static/js/mypage-nav.js?v=2"></script>

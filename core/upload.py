@@ -1,4 +1,5 @@
 import os
+import secrets
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -28,7 +29,7 @@ async def save_upload(upload, subdir, user_id, allowed_types, max_bytes):
     if sigs and not any(content.startswith(s) for s in sigs):
         return ""
     ext = upload.filename.rsplit(".", 1)[-1].lower() if "." in upload.filename else "bin"
-    filename = f"{user_id}_{int(time.time())}.{ext}"
+    filename = f"{user_id}_{int(time.time())}_{secrets.token_hex(4)}.{ext}"
     private = subdir in PRIVATE
     dirpath = os.path.join(PRIVATE_DIR if private else UPLOAD_DIR, subdir)
     os.makedirs(dirpath, exist_ok=True)

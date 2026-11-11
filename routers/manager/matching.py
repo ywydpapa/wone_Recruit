@@ -3,7 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from core.db import get_sqlite
-from core.deps import require_role, templates
+from core.deps import check_assigned, require_role, templates
 from core.constants import STATUS_LABELS, MATCH_STAGE_LABELS
 from core.pagination import page_info, PER_PAGE
 from core.notifications import create_notification
@@ -159,6 +159,7 @@ async def mgr_propose(
     user = require_role(request, "manager")
     conn = get_sqlite()
     try:
+        check_assigned(conn, user["id"], seeker_user_id)
         cur = conn.execute(
             """INSERT INTO candidacies
                (job_id, seeker_user_id, source, status, match_stage, assigned_manager_id)
@@ -175,6 +176,8 @@ async def mgr_propose(
         job_title = job["title"] if job else "공고"
         create_notification(conn, seeker_user_id, f"[{job_title}] 매니저가 매칭을 제안했습니다.", "/proposals", kind="proposal")
         conn.commit()
+    except HTTPException:
+        raise
     except Exception:
         log.exception("매칭 제안 실패: job_id=%s seeker=%s", job_id, seeker_user_id)
         conn.rollback()
@@ -295,7 +298,10 @@ async def mgr_submit(request: Request, candidacy_id: int):
     conn = get_sqlite()
     try:
         cand = conn.execute("SELECT * FROM candidacies WHERE id=?", (candidacy_id,)).fetchone()
-        if cand and cand["match_stage"] == "seeker_confirmed":
+        if not cand:
+            raise HTTPException(status_code=404)
+        check_assigned(conn, user["id"], cand["seeker_user_id"])
+        if cand["match_stage"] == "seeker_confirmed":
             conn.execute(
                 "UPDATE candidacies SET match_stage='submitted', updated_at=datetime('now','localtime') WHERE id=?",
                 (candidacy_id,),

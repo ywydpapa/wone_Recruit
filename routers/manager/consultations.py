@@ -4,7 +4,7 @@ from datetime import datetime, date, timedelta
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from core.db import get_sqlite
-from core.deps import require_role, templates
+from core.deps import check_assigned, require_role, templates
 from core.notifications import create_notification
 
 router = APIRouter()
@@ -169,6 +169,7 @@ async def mgr_consultation_new(request: Request, seeker_id: int = Query(None), r
     conn = get_sqlite()
     try:
         if seeker_id:
+            check_assigned(conn, user["id"], seeker_id)
             seeker = conn.execute("SELECT * FROM users WHERE id=? AND role='seeker'", (seeker_id,)).fetchone()
         else:
             seeker = None
@@ -225,6 +226,7 @@ async def mgr_consultation_create(
     status = "scheduled" if sched else "completed"
     conn = get_sqlite()
     try:
+        check_assigned(conn, user["id"], seeker_id)
         cur = conn.execute(
             "INSERT INTO consultation_sessions "
             "(seeker_user_id, manager_user_id, session_type, scheduled_at, method, location, status, notes) "

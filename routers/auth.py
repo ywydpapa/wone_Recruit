@@ -505,7 +505,8 @@ async def password_change_submit(
 
 @router.get("/account/withdraw", response_class=HTMLResponse)
 async def withdraw_form(request: Request, error: str = ""):
-    require_role(request, "seeker", "company", "operator", "manager")
+    # 직원 계정은 담당 이관이 필요하므로 운영자 비활성화로만 처리
+    require_role(request, "seeker", "company")
     user = request.session
     return templates.TemplateResponse(
         request=request, name="account/withdraw.html", context={
@@ -582,7 +583,8 @@ async def withdraw_consent(
                consented_at=NULL,
                consent_withdrawn_at=?,
                disability_type_id=NULL,
-               severity='경증'
+               severity='경증',
+               assistive_tech='[]'
                WHERE user_id=?""",
             (now, user["id"]),
         )
@@ -708,7 +710,7 @@ async def withdraw_submit(
     reason: str = Form(""),
 ):
     from datetime import datetime
-    user = require_role(request, "seeker", "company", "operator", "manager")
+    user = require_role(request, "seeker", "company")
     conn = get_sqlite()
     try:
         row = conn.execute(

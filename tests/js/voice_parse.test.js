@@ -633,3 +633,23 @@ test('자격증명 단독 판정', () => {
     assert.strictEqual(V.certHit('컴퓨터활용', list).name, '컴퓨터활용능력');
     for (const q of ['컴퓨터', '정보', '사회']) assert.strictEqual(V.certHit(q, list), null, q);
 });
+
+test('받아쓰기 의도 분류', () => {
+    const m = require('../../static/js/dict-intent.json');
+    const lbl = t => V.intent(t, m).label;
+    ['취업이 안 돼서 힘듭니다.', '일자리가 씨름 알랐습니다.', '틀린 부분은 바로 바꿔서 다시 제출했습니다.', '저를 뽑아주세요.', '감사합니다.']
+        .forEach(t => assert.strictEqual(lbl(t), 'body', t));
+    ['우타 바꿔줘.', '틀렸고.', '노 바꿔줘.', '내용 바꿔줘.', '중간에 오타 바꿔줘', '잘못 말했어']
+        .forEach(t => assert.strictEqual(lbl(t), 'fix', t));
+    ['왜 거기 다 쓰는 거야?', '내 말 듣고 있니?', '어디다 쓴 거지?']
+        .forEach(t => assert.strictEqual(lbl(t), 'meta', t));
+    ['저장해 주!', '저장해줘', '미리보기 눌러줘', '이력서 관리로 가줘']
+        .forEach(t => assert.strictEqual(lbl(t), 'cmd', t));
+    assert.ok(V.intent('틀렸고.', m).p >= 0.9);
+    assert.ok(V.cmdLike('저장해 주!'));
+    assert.ok(!V.cmdLike('매주 봉사했습니다'));
+
+    assert.strictEqual(V.dictCmd('오타 바꿔줘'), 'fix');
+    assert.strictEqual(V.dictCmd('오타 수정해줘'), 'fix');
+    assert.strictEqual(V.dictCmd('오타 고쳐줘'), 'fix');
+});

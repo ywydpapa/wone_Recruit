@@ -41,7 +41,7 @@
             <tbody>
             {% for s in seekers %}
             <tr{% if s['is_deleted'] %} class="text-muted"{% endif %}>
-                <td class="fw-semibold">{{ s['name']|mask_name }}</td>
+                <td class="fw-semibold"><a href="/op/seekers/{{ s['id'] }}" class="link-plain">{{ s['name']|mask_name }}</a></td>
                 <td>{{ s['username'] }}</td>
                 <td>{{ s['created_at']|fdate }}</td>
                 <td>{{ s['manager_name'] or '미배정' }}</td>

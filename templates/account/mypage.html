@@ -18,7 +18,12 @@
 
 <p class="mt-3">
     <a href="/account/password">비밀번호 변경</a>
+    {% if user_role in ('seeker', 'company') %}
     &middot;
-    <a href="/account/withdraw" class="text-muted">회원탈퇴</a>
+    <a href="/account/consent">개인정보 관리</a>
+    {% endif %}
 </p>
+{% if user_role in ('seeker', 'company') %}
+<p class="mt-4 mb-0"><a href="/account/withdraw" class="text-muted small">회원탈퇴</a></p>
+{% endif %}
 {% endblock %}

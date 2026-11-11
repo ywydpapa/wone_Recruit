@@ -3,7 +3,7 @@ import json
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from core.db import get_sqlite
-from core.deps import require_role, templates
+from core.deps import check_assigned, require_role, templates
 from core.pagination import page_info, PER_PAGE
 from core.notifications import create_notification
 from core.constants import DISABILITY_ICONS, ASSISTIVE_DEVICES, ACCOMMODATION_OPTIONS, STATUS_LABELS, MATCH_STAGE_LABELS
@@ -105,6 +105,8 @@ async def mgr_seekers(
         if q:
             sql += " AND (u.name LIKE ? OR u.username LIKE ?)"
             params += [f"%{q}%", f"%{q}%"]
+        if disability_type_id or severity:
+            sql += " AND sp.consent_sensitive=1"
         if disability_type_id:
             sql += " AND sp.disability_type_id=?"
             params.append(disability_type_id)
@@ -157,7 +159,9 @@ async def mgr_seekers(
     seekers = []
     for s in rows:
         d = dict(s)
-        d["device_icons"], d["device_overflow"] = _device_icons(s["assistive_tech"])
+        if not s["consent_sensitive"]:
+            d.update(disability_type_id=None, disability_name=None, severity=None, assistive_tech=None)
+        d["device_icons"], d["device_overflow"] = _device_icons(d["assistive_tech"])
         d["severity_class"] = "bg-danger" if s["severity"] == "중증" else "bg-success"
         seekers.append(d)
     qs_parts = []
@@ -275,6 +279,8 @@ async def mgr_seekers_unassigned(
         if q:
             sql += " AND (u.name LIKE ? OR u.username LIKE ?)"
             params += [f"%{q}%", f"%{q}%"]
+        if disability_type_id or severity:
+            sql += " AND sp.consent_sensitive=1"
         if disability_type_id:
             sql += " AND sp.disability_type_id=?"
             params.append(disability_type_id)
@@ -295,7 +301,9 @@ async def mgr_seekers_unassigned(
     seekers = []
     for s in rows:
         d = dict(s)
-        d["device_icons"], d["device_overflow"] = _device_icons(s["assistive_tech"])
+        if not s["consent_sensitive"]:
+            d.update(disability_type_id=None, disability_name=None, severity=None, assistive_tech=None)
+        d["device_icons"], d["device_overflow"] = _device_icons(d["assistive_tech"])
         d["severity_class"] = "bg-danger" if s["severity"] == "중증" else "bg-success"
         seekers.append(d)
     qs_parts = []
@@ -342,6 +350,7 @@ async def mgr_seeker_detail(request: Request, user_id: int):
     user = require_role(request, "manager")
     conn = get_sqlite()
     try:
+        check_assigned(conn, user["id"], user_id, view=True)
         seeker = conn.execute(
             "SELECT * FROM users WHERE id=? AND role='seeker'", (user_id,)
         ).fetchone()
@@ -388,7 +397,7 @@ async def mgr_seeker_detail(request: Request, user_id: int):
             ).fetchall()
         disability_types = conn.execute("SELECT * FROM disability_types ORDER BY id").fetchall()
         selected_devices = []
-        if profile and profile["assistive_tech"]:
+        if consent_given and profile["assistive_tech"]:
             try:
                 selected_devices = json.loads(profile["assistive_tech"])
             except (json.JSONDecodeError, TypeError):
@@ -494,8 +503,9 @@ async def mgr_match_info_form(request: Request, user_id: int, next: str = Query(
             "category_groups": category_groups,
             "assistive_devices": ASSISTIVE_DEVICES,
             "accommodation_options": ACCOMMODATION_OPTIONS,
+            "consent_given": bool(profile and profile["consent_sensitive"]),
             "selected_categories": json.loads(profile["target_categories"]) if profile else [],
-            "selected_devices": json.loads(profile["assistive_tech"]) if profile else [],
+            "selected_devices": json.loads(profile["assistive_tech"]) if profile and profile["consent_sensitive"] else [],
             "selected_needs": json.loads(profile["accommodation_needs"]) if profile else [],
             "match_note": profile["match_note"] if profile else "",
             "next_url": next_url,
@@ -520,6 +530,7 @@ async def mgr_match_info_save(request: Request, user_id: int):
         seeker = conn.execute("SELECT id FROM users WHERE id=? AND role='seeker'", (user_id,)).fetchone()
         if not seeker:
             raise HTTPException(status_code=404)
+        consent = conn.execute("SELECT consent_sensitive FROM seeker_profiles WHERE user_id=?", (user_id,)).fetchone()
 
         valid_cat_ids = {r["id"] for r in conn.execute("SELECT id FROM job_categories").fetchall()}
         cats = [int(c) for c in form.getlist("target_categories") if c.isdigit() and int(c) in valid_cat_ids]
@@ -531,18 +542,23 @@ async def mgr_match_info_save(request: Request, user_id: int):
 
         conn.execute("INSERT OR IGNORE INTO seeker_profiles (user_id) VALUES (?)", (user_id,))
         conn.execute(
-            "UPDATE seeker_profiles SET target_categories=?, assistive_tech=?, accommodation_needs=?, "
+            "UPDATE seeker_profiles SET target_categories=?, accommodation_needs=?, "
             "match_note=?, match_updated_at=datetime('now','localtime'), match_updated_by=? "
             "WHERE user_id=?",
             (
                 json.dumps(cats, ensure_ascii=False),
-                json.dumps(devices, ensure_ascii=False),
                 json.dumps(needs, ensure_ascii=False),
                 match_note,
                 user["id"],
                 user_id,
             ),
         )
+        # 보조기기는 민감정보 동의자만 저장
+        if consent and consent["consent_sensitive"]:
+            conn.execute(
+                "UPDATE seeker_profiles SET assistive_tech=? WHERE user_id=?",
+                (json.dumps(devices, ensure_ascii=False), user_id),
+            )
         conn.commit()
     finally:
         conn.close()
@@ -560,11 +576,14 @@ async def mgr_update_disability(request: Request, user_id: int):
     assistive_tech = json.dumps(form.getlist("assistive_tech"), ensure_ascii=False)
     conn = get_sqlite()
     try:
+        check_assigned(conn, user["id"], user_id)
         profile = conn.execute(
-            "SELECT id FROM seeker_profiles WHERE user_id=?", (user_id,)
+            "SELECT id, consent_sensitive FROM seeker_profiles WHERE user_id=?", (user_id,)
         ).fetchone()
         if not profile:
             raise HTTPException(status_code=404)
+        if not profile["consent_sensitive"]:
+            raise HTTPException(status_code=403, detail="민감정보 미동의 구직자입니다.")
         conn.execute(
             "UPDATE seeker_profiles SET disability_type_id=?, severity=?, assistive_tech=?, updated_at=datetime('now','localtime') WHERE user_id=?",
             (disability_type_id, severity, assistive_tech, user_id),

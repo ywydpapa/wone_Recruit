@@ -4,7 +4,7 @@ from typing import Optional
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from core.db import get_sqlite
-from core.deps import require_role, templates
+from core.deps import check_assigned, require_role, templates
 
 router = APIRouter()
 
@@ -85,6 +85,7 @@ async def mgr_placement_detail(request: Request, placement_id: int):
         ).fetchone()
         if not placement:
             raise HTTPException(status_code=404)
+        check_assigned(conn, user["id"], placement["seeker_user_id"], view=True)
         # 기한이 지난 follow-up은 지연 상태로 자동 갱신함
         conn.execute(
             "UPDATE placement_followups SET status='overdue' WHERE placement_id=? AND status='pending' AND due_date < date('now','localtime')",
@@ -128,6 +129,10 @@ async def mgr_placement_status(
         raise HTTPException(status_code=400)
     conn = get_sqlite()
     try:
+        placement = conn.execute("SELECT seeker_user_id FROM placements WHERE id=?", (placement_id,)).fetchone()
+        if not placement:
+            raise HTTPException(status_code=404)
+        check_assigned(conn, user["id"], placement["seeker_user_id"])
         end_date = "date('now','localtime')" if status == "departed" else "NULL"
         conn.execute(
             f"UPDATE placements SET status=?, end_date={end_date} WHERE id=?",
@@ -149,6 +154,10 @@ async def mgr_followup_complete(
     user = require_role(request, "manager")
     conn = get_sqlite()
     try:
+        placement = conn.execute("SELECT seeker_user_id FROM placements WHERE id=?", (placement_id,)).fetchone()
+        if not placement:
+            raise HTTPException(status_code=404)
+        check_assigned(conn, user["id"], placement["seeker_user_id"])
         conn.execute(
             """UPDATE placement_followups
                SET status='completed', notes=?, completed_at=datetime('now','localtime'), completed_by=?

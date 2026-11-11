@@ -29,34 +29,34 @@
     {% endif %}
     {% with error = request.query_params.get('error') %}{% include "common/pw_error.html" %}{% endwith %}
 
-    {% if request.query_params.get('msg') == 'created' and request.query_params.get('new_user') %}
+    {% if pw_notice and pw_notice.kind == 'created' %}
     <div class="alert alert-success" role="alert">
         <h6 class="alert-heading fw-bold mb-2">상담사 계정이 생성되었습니다</h6>
         <p class="mb-1">아래 정보를 상담사에게 전달해 주세요. 이 정보는 다시 확인할 수 없습니다.</p>
         <hr>
         <div class="row g-2 align-items-center">
             <div class="col-auto">
-                <strong>아이디:</strong> <code id="createdUser">{{ request.query_params.get('new_user') }}</code>
+                <strong>아이디:</strong> <code id="createdUser">{{ pw_notice.name }}</code>
             </div>
             <div class="col-auto">
-                <strong>임시 비밀번호:</strong> <code id="createdPw">{{ request.query_params.get('new_pw') }}</code>
+                <strong>임시 비밀번호:</strong> <code id="createdPw">{{ pw_notice.pw }}</code>
             </div>
             <div class="col-auto">
                 <button type="button" class="btn btn-sm btn-outline-secondary" onclick="copyCredentials()">복사</button>
             </div>
         </div>
     </div>
-    {% elif request.query_params.get('msg') == 'pw_reset' and request.query_params.get('temp_pw') %}
+    {% elif pw_notice and pw_notice.kind == 'pw_reset' %}
     <div class="alert alert-warning" role="alert">
         <h6 class="alert-heading fw-bold mb-2">비밀번호가 초기화되었습니다</h6>
         <p class="mb-1">아래 임시 비밀번호를 상담사에게 전달해 주세요. 이 정보는 다시 확인할 수 없습니다.</p>
         <hr>
         <div class="row g-2 align-items-center">
             <div class="col-auto">
-                <strong>대상:</strong> {{ request.query_params.get('target_name', '') }}
+                <strong>대상:</strong> {{ pw_notice.name }}
             </div>
             <div class="col-auto">
-                <strong>임시 비밀번호:</strong> <code id="resetPw">{{ request.query_params.get('temp_pw') }}</code>
+                <strong>임시 비밀번호:</strong> <code id="resetPw">{{ pw_notice.pw }}</code>
             </div>
             <div class="col-auto">
                 <button type="button" class="btn btn-sm btn-outline-secondary" onclick="copyText('resetPw')">복사</button>

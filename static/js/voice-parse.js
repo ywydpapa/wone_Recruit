@@ -17,18 +17,18 @@
         undo: ['지우기', '지워', '방금거지워', '방금지워', '삭제', '방금거삭제', '방금삭제', '되돌려', '실행취소'],
         sentence: ['마지막문장지우기', '문장지우기', '마지막문장지워', '문장지워', '문장삭제', '마지막문장삭제'],
         clear: ['전부지우기', '다지우기', '전부지워', '다지워', '모두지워', '전부삭제', '다삭제', '모두삭제', '전체삭제'],
-        fix: ['수정', '고쳐', '다시', '다시말할게', '다시쓰기', '마지막문장수정', '마지막문장다시', '틀렸어', '잘못됐어'],
+        fix: ['수정', '고쳐', '다시', '다시말할게', '다시쓰기', '마지막문장수정', '마지막문장다시', '틀렸어', '잘못됐어', '오타', '오타바꿔', '오타고쳐', '오타수정'],
         newline: ['줄바꿈', '엔터', '다음줄'],
         next: ['다음칸', '다음칸으로', '다음칸으로가', '다음입력칸'],
         read: ['다시읽어', '읽어'],
         send: ['전송', '보내기', '보내', '제출'],
         end: ['끝', '받아쓰기끝', '그만', '멈춰', '완료', '종료'],
     };
-    const DICT_TAIL = /(해줘|해주세요|하기|해|줘)$/;
+    const DICT_TAIL = /(해줘|해주세요|해주|하기|해|줘)$/;
     // 받아쓰기 중 짧은 지시를 판별함. 자소서 문장은 대체로 길고 ~습니다로 끝남
-    const CMD_LIKE = /(해줘|해주세요|하기|작성|저장|삭제|지워|수정|고쳐|바꿔|눌러줘|눌러|열어줘|열어|이동해줘|이동|가기|가줘|보여줘|검색|찾아줘)$/;
+    const CMD_LIKE = /(해줘|해주세요|해주|하기|작성|저장|삭제|지워|수정|고쳐|바꿔|눌러줘|눌러|열어줘|열어|이동해줘|이동|가기|가줘|보여줘|검색|찾아줘)$/;
     // 끝의 조사와 동사를 제거한 후 비교함
-    const KEY_TAIL = /(으로|로|을|를|에|좀)?(화면|페이지|메뉴)?(으로|로|을|를|에)?(가줘|가자|가기|가|이동해줘|이동|열어줘|열어주세요|열어|보여줘|보여주세요|보기|볼래|들어가줘|들어가|해줘|해주세요|하기|할래|해|줘|주세요)$/;
+    const KEY_TAIL = /(으로|로|을|를|에|좀)?(화면|페이지|메뉴)?(으로|로|을|를|에)?(가줘|가자|가기|가|이동해줘|이동|열어줘|열어주세요|열어|보여줘|보여주세요|보기|볼래|들어가줘|들어가|해줘|해주세요|해주|하기|할래|해|줘|주세요)$/;
     // 메뉴명 대신 흔히 쓰는 표현임. 화면에 해당 메뉴가 있을 때만 적용함
     const NAV_ALIAS = {
         '홈': ['메인', '처음', '처음화면', '대시보드', '첫화면'],
@@ -275,6 +275,26 @@
             if (DICT_CMD[k].includes(s)) return k;
         }
         return null;
+    }
+
+    // 받아쓰기 발화 의도 분류. 전처리는 dict-intent.json 학습 시 기준과 동일하게 유지
+    function intent(text, m) {
+        const s = '^' + text.toLowerCase().replace(/[\s.,!]/g, '') + '$';
+        const z = m.b.slice();
+        const seen = new Set();
+        for (let n = 1; n <= m.n; n++) {
+            for (let i = 0; i + n <= s.length; i++) {
+                const g = s.slice(i, i + n);
+                if (seen.has(g) || !m.w[g]) continue;
+                seen.add(g);
+                m.w[g].forEach((v, k) => { z[k] += v; });
+            }
+        }
+        const top = Math.max(...z);
+        const e = z.map(v => Math.exp(v - top));
+        const sum = e.reduce((a, b) => a + b, 0);
+        const k = e.indexOf(Math.max(...e));
+        return { label: m.labels[k], p: e[k] / sum };
     }
 
     function punct(text) {
@@ -875,7 +895,7 @@
 
     const api = {
         squash, stripWake, money, date, dateText, match, yesno, classify, splitLabel,
-        dictCmd, cmdLike, replaceCmd, key, navAlias, punct, dropSentence, isJunk, sentences, month, monthText, rowPrefix, ORD, resumeRow, certName, josa, valueText, closest, url,
+        dictCmd, cmdLike, replaceCmd, intent, key, navAlias, punct, dropSentence, isJunk, sentences, month, monthText, rowPrefix, ORD, resumeRow, certName, josa, valueText, closest, url,
         consultCmd, consultCat: t => slot(t, CONSULT_CAT), consultMethod: t => slot(t, CONSULT_METHOD), messageCmd, importCmd, importSec: t => slot(t, IMPORT_SEC),
         resumeCmd, resumeTarget, secAdd, itemAdd, fileCmd, offerCmd, tplListCmd, fillTpl, tplKeys,
         jobCmd, itemCmd, bookmarkCmd, statusCmd, withdrawCmd, proposalCmd, scheduleCmd, inboxCmd, a11yCmd, copyCmd, certHit,
