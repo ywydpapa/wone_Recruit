@@ -140,7 +140,7 @@ async def forgot_password_submit(
         base = os.getenv("BASE_URL") or str(request.base_url)
         link = f"{base.rstrip('/')}/reset-password?token={token}"
         await asyncio.to_thread(
-            send_mail, email, "[WONE Recruit] 비밀번호 재설정 안내",
+            send_mail, email, "[KONE Recruit] 비밀번호 재설정 안내",
             f"아래 링크에서 새 비밀번호를 설정해 주세요. 링크는 {RESET_TTL_MIN}분 동안 한 번만 사용할 수 있습니다.\n\n"
             f"{link}\n\n"
             "본인이 요청하지 않았다면 이 메일을 무시하셔도 됩니다.",
@@ -182,7 +182,7 @@ async def find_id_submit(request: Request, name: str = Form(...), email: str = F
     if rows:
         usernames = ", ".join(r["username"] for r in rows)
         await asyncio.to_thread(
-            send_mail, email, "[WONE Recruit] 아이디 안내",
+            send_mail, email, "[KONE Recruit] 아이디 안내",
             f"가입하신 아이디는 다음과 같습니다.\n\n{usernames}\n\n"
             "본인이 요청하지 않았다면 이 메일을 무시하셔도 됩니다.",
         )

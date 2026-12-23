@@ -1,6 +1,6 @@
 <header class="gnb">
     <div class="gnb-inner">
-        <a href="/" class="gnb-logo">WONE</a>
+        <a href="/" class="gnb-logo">KONE</a>
         <nav class="gnb-menu" aria-label="주 메뉴">
             {% for href, label in gnb_menu %}
             <a href="{{ href }}"{% if request.url.path.startswith(href) %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
